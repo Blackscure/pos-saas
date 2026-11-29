@@ -64,7 +64,7 @@ class BusinessControllerTest {
         business.setId(businessId);
         business.setName("Supermart Downtown");
         business.setBusinessType(BusinessType.SUPERMARKET);
-        business.setRegistrationNumber("REG-12345");
+        business.setRegistrationNumber("PVT-2026-001");
         business.setPhone("+254700000000");
         business.setEmail("info@supermart.com");
         business.setAddress("Kenyatta Ave");
@@ -80,7 +80,6 @@ class BusinessControllerTest {
                 {
                     "name": "Supermart Downtown",
                     "businessType": "SUPERMARKET",
-                    "registrationNumber": "REG-12345",
                     "phone": "+254700000000",
                     "email": "info@supermart.com",
                     "address": "Kenyatta Ave",
@@ -99,7 +98,7 @@ class BusinessControllerTest {
                 .andExpect(jsonPath("$.data.id").value(businessId.toString()))
                 .andExpect(jsonPath("$.data.name").value("Supermart Downtown"))
                 .andExpect(jsonPath("$.data.businessType").value("SUPERMARKET"))
-                .andExpect(jsonPath("$.data.registrationNumber").value("REG-12345"))
+                .andExpect(jsonPath("$.data.registrationNumber").value("PVT-2026-001"))
                 .andExpect(jsonPath("$.data.currency").value("KES"))
                 .andExpect(jsonPath("$.data.taxEnabled").value(true))
                 .andExpect(jsonPath("$.data.active").value(true))

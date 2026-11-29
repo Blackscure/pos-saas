@@ -4,6 +4,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -49,5 +51,16 @@ public interface BusinessRepository extends JpaRepository<Business, UUID> {
     boolean existsByTenantIdAndRegistrationNumber(
             UUID tenantId,
             String registrationNumber
+    );
+
+    @Query("""
+            SELECT b.registrationNumber
+            FROM Business b
+            WHERE b.tenant.id = :tenantId
+              AND b.registrationNumber LIKE :prefixPattern
+            """)
+    List<String> findRegistrationNumbersByTenantIdAndPrefix(
+            @Param("tenantId") UUID tenantId,
+            @Param("prefixPattern") String prefixPattern
     );
 }

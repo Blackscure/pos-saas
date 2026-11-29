@@ -8,6 +8,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Year;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,27 +27,13 @@ public class BusinessService {
     }
 
     public Business createBusiness(UUID tenantId, BusinessRequest request) {
-        Tenant tenant = tenantRepository.findById(tenantId)
-                .orElseThrow(() -> new IllegalArgumentException("Tenant not found"));
-
-        if (!tenant.isActive()) {
-            throw new IllegalArgumentException("Cannot create a business under an inactive tenant");
-        }
-
-        if (businessRepository.existsByTenantIdAndName(tenantId, request.getName())) {
-            throw new IllegalArgumentException("A business with this name already exists for this tenant");
-        }
-
-        if (request.getRegistrationNumber() != null && !request.getRegistrationNumber().isBlank()
-                && businessRepository.existsByTenantIdAndRegistrationNumber(tenantId, request.getRegistrationNumber())) {
-            throw new IllegalArgumentException("A business with this registration number already exists for this tenant");
-        }
+        Tenant tenant = validateAndGetActiveTenant(tenantId, request.getName());
 
         Business business = new Business();
         business.setTenant(tenant);
         business.setName(request.getName());
         business.setBusinessType(request.getBusinessType());
-        business.setRegistrationNumber(request.getRegistrationNumber());
+        business.setRegistrationNumber(generateRegistrationNumber(tenantId));
         business.setPhone(request.getPhone());
         business.setEmail(request.getEmail());
         business.setAddress(request.getAddress());
@@ -59,34 +46,67 @@ public class BusinessService {
     }
 
     public Business createBusiness(UUID tenantId, Business business) {
-        Tenant tenant = tenantRepository.findById(tenantId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("Tenant not found"));
-
-        if (!tenant.isActive()) {
-            throw new IllegalArgumentException(
-                    "Cannot create a business under an inactive tenant");
-        }
-
-        if (businessRepository.existsByTenantIdAndName(
-                tenantId, business.getName())) {
-            throw new IllegalArgumentException(
-                    "A business with this name already exists for this tenant");
-        }
-
-        if (business.getRegistrationNumber() != null && !business.getRegistrationNumber().isBlank()
-                && businessRepository.existsByTenantIdAndRegistrationNumber(tenantId, business.getRegistrationNumber())) {
-            throw new IllegalArgumentException(
-                    "A business with this registration number already exists for this tenant");
-        }
+        Tenant tenant = validateAndGetActiveTenant(tenantId, business.getName());
 
         business.setTenant(tenant);
+        business.setRegistrationNumber(generateRegistrationNumber(tenantId));
         if (business.getCurrency() == null || business.getCurrency().isBlank()) {
             business.setCurrency("KES");
         }
         business.setActive(true);
 
         return businessRepository.save(business);
+    }
+
+    private Tenant validateAndGetActiveTenant(UUID tenantId, String businessName) {
+        Tenant tenant = tenantRepository.findById(tenantId)
+                .orElseThrow(() -> new IllegalArgumentException("Tenant not found"));
+
+        if (!tenant.isActive()) {
+            throw new IllegalArgumentException("Cannot create a business under an inactive tenant");
+        }
+
+        if (businessRepository.existsByTenantIdAndName(tenantId, businessName)) {
+            throw new IllegalArgumentException("A business with this name already exists for this tenant");
+        }
+
+        return tenant;
+    }
+
+    /**
+     * Generates a unique sequential registration number in the format PVT-{year}-{seq}
+     * scoped to the tenant and current year.
+     */
+    private String generateRegistrationNumber(UUID tenantId) {
+        String prefix = "PVT-" + Year.now().getValue() + "-";
+        List<String> existingNumbers = businessRepository
+                .findRegistrationNumbersByTenantIdAndPrefix(tenantId, prefix + "%");
+
+        int maxSequence = 0;
+        if (existingNumbers != null) {
+            for (String existingNumber : existingNumbers) {
+                if (existingNumber != null && existingNumber.startsWith(prefix)) {
+                    String suffix = existingNumber.substring(prefix.length());
+                    try {
+                        int sequence = Integer.parseInt(suffix);
+                        if (sequence > maxSequence) {
+                            maxSequence = sequence;
+                        }
+                    } catch (NumberFormatException ignored) {
+                        // Ignore legacy or manually entered values with non-numeric suffixes.
+                    }
+                }
+            }
+        }
+
+        int nextSequence = maxSequence + 1;
+        String candidate = String.format("%s%03d", prefix, nextSequence);
+        while (businessRepository.existsByTenantIdAndRegistrationNumber(tenantId, candidate)) {
+            nextSequence++;
+            candidate = String.format("%s%03d", prefix, nextSequence);
+        }
+
+        return candidate;
     }
 
     @Transactional(readOnly = true)
